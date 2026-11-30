@@ -1092,14 +1092,23 @@ close();open(`<div style="display:flex;flex-direction:column;min-height:100%"><d
 <label for="pda">Importe (€)</label><input id="pda" type="number" inputmode="decimal" step="0.01" value="${E?E.a:''}">
 <label for="pdn">Concepto (opcional)</label><input id="pdn" maxlength="40" value="${E?esc(E.n||''):''}" placeholder="Ej. Cena, juego, préstamo…">
 <label for="pdd">Fecha prevista (opcional)</label><input id="pdd" type="date" value="${E&&E.due?E.due:''}">
+${E&&E.ot?`<div class="mute small" style="margin-top:14px">${E.dir==='ow'?'Este importe ya se restó':'Este importe ya se sumó'} en ${esc(wName(E.ow2||'uni'))}. Si cambias el importe, se ajusta solo.</div>`:`<label style="display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--ink);font-size:15px;margin-top:16px"><span><span id="pdmt">${dir==='ow'?'Ha salido de mi cuenta':'He recibido el dinero'}</span><span class="mute small" style="display:block" id="pdms">${dir==='ow'?'Resta el importe ahora (le has prestado o has pagado tú). Desactívalo si ya lo apuntaste como gasto.':'Suma el importe ahora (te lo han prestado). Desactívalo si no te han dado dinero.'}</span></span><input id="pdm" type="checkbox"${!E&&dir==='ow'?' checked':''} style="width:24px;height:24px;padding:0;flex:none;accent-color:var(--ok)"></label>${FT('wallets')&&S.wl?`<label for="pdmw" id="pdmwl">${dir==='ow'?'Sale de':'Entra en'}</label><select id="pdmw">${WL().map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>`:''}`}
 <div id="pderr"></div><div class="row" style="margin-top:18px;gap:10px"><button class="pri" data-pd="save" data-id="${id||''}" style="flex:1;padding:13px">Guardar</button><button data-pd="cancel" style="flex:1;padding:13px">Cancelar</button></div></div>`);$('#sh').classList.add('full');
-const set=d=>{$('#pdo').classList.toggle('on',d==='ow');$('#pde').classList.toggle('on',d==='ed');$('#pdwl').textContent=d==='ow'?'¿Quién te debe?':'¿A quién debes?';$('#pdo').dataset.d='ow';$('#pde').dataset.d='ed'};
+const set=d=>{$('#pdo').classList.toggle('on',d==='ow');$('#pde').classList.toggle('on',d==='ed');$('#pdwl').textContent=d==='ow'?'¿Quién te debe?':'¿A quién debes?';$('#pdo').dataset.d='ow';$('#pde').dataset.d='ed';if($('#pdm')){$('#pdmt').textContent=d==='ow'?'Ha salido de mi cuenta':'He recibido el dinero';$('#pdms').textContent=d==='ow'?'Resta el importe ahora (le has prestado o has pagado tú). Desactívalo si ya lo apuntaste como gasto.':'Suma el importe ahora (te lo han prestado). Desactívalo si no te han dado dinero.';if(!E)$('#pdm').checked=d==='ow';if($('#pdmwl'))$('#pdmwl').textContent=d==='ow'?'Sale de':'Entra en'}};
 $('#pdo').onclick=()=>set('ow');$('#pde').onclick=()=>set('ed');if(!E)setTimeout(()=>{const i=$('#pdw');if(i)i.focus()},50)}
+const penMvName=p=>'Pendiente: '+p.who+(p.n?' ('+p.n+')':'');
+function penMv(p,sw){const ow=p.dir==='ow',tid=nid(),x={id:tid,d:today(),a:p.a,c:'Deudas',n:penMvName(p),pd:p.id,po:1,...(ow?{nl:1}:{})};ensureDeudas();
+if(sw!=='uni')S.wx.push({...x,t:ow?'out':'in',w:sw});else S.tx.push({...x,t:ow?'g':'i'});p.ot=tid;p.ow2=sw}
+function penMvUpd(p){const ow=p.dir==='ow',m=(S.tx||[]).find(t=>t.id===p.ot)||(S.wx||[]).find(t=>t.id===p.ot);if(!m){delete p.ot;delete p.ow2;return}
+m.a=p.a;m.n=penMvName(p);if(m.w)m.t=ow?'out':'in';else m.t=ow?'g':'i';if(ow)m.nl=1;else delete m.nl}
 function penSave(id){const dir=$('#pde').classList.contains('on')?'ed':'ow',who=$('#pdw').value.trim(),a=parseFloat($('#pda').value),n=$('#pdn').value.trim(),due=$('#pdd').value||'';
 const er=m=>{$('#pderr').innerHTML='<p class="badc small" style="margin-top:10px">'+m+'</p>'};
 if(!who)return er('Escribe el nombre de la persona.');if(!(a>0))return er('Escribe un importe mayor que 0.');
 const E=id?PNL().find(p=>String(p.id)===String(id)):null;
-if(E){if(a<(E.paid||0))return er('El importe no puede ser menor que lo ya saldado ('+fmt(E.paid)+').');Object.assign(E,{dir,who,a,n,due});E.done=pRest(E)<=0.004?1:0}else PNL().push({id:nid(),dir,who,a,paid:0,n,due});
+const mv=$('#pdm')&&$('#pdm').checked,msw=$('#pdmw')?$('#pdmw').value:'uni';
+if(mv&&dir==='ow'&&msw!=='uni'&&a>wCash(msw)+0.004)return er('Saldo insuficiente en '+esc(wName(msw))+': disponible '+fmt(wCash(msw))+'.');
+let P;if(E){if(a<(E.paid||0))return er('El importe no puede ser menor que lo ya saldado ('+fmt(E.paid)+').');Object.assign(E,{dir,who,a,n,due});E.done=pRest(E)<=0.004?1:0;P=E}else{P={id:nid(),dir,who,a,paid:0,n,due};PNL().push(P)}
+if(P.ot)penMvUpd(P);else if(mv)penMv(P,msw);
 save();render();if(PNO){PNO=0;close();toast('Pendiente guardado')}else penSheet()}
 function penSettle(id){const p=PNL().find(x=>String(x.id)===String(id));if(!p)return;const ow=p.dir==='ow',L=((ow?S.catsI:S.cats)||[]).slice();if(p.cat&&!L.includes(p.cat))L.push(p.cat);if(!L.includes('Deudas'))L.push('Deudas');
 close();open(`<div style="display:flex;flex-direction:column;min-height:100%"><div class="row"><h2>${ow?'Cobrar a '+esc(p.who):'Pagar a '+esc(p.who)}</h2><button data-pd="cancel" aria-label="Cerrar" style="font-size:18px;line-height:1;padding:8px 12px">✕</button></div>
